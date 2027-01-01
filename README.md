@@ -8,7 +8,7 @@ Prism GBC ist ein in Rust geschriebener Game-Boy-Color-Emulator für Windows. Du
 
 Speichere die EXE in einem beschreibbaren Ordner. Eine Installation ist nicht nötig. Spiele sind nicht enthalten.
 
-1. Starte `Prism.exe` und wähle eine eigene Spieldatei im Format `.gb` oder `.gbc` aus. Du kannst die Datei auch direkt auf die EXE ziehen.
+1. Starte `Prism.exe`. Klicke im Hauptfenster auf **Spiel öffnen** oder drücke **O** und wähle eine eigene `.gb`- oder `.gbc`-Datei aus. Mit **Abbrechen** kehrst du zur App zurück. Du kannst die Datei auch direkt auf die EXE ziehen.
 2. Drücke **F1**, um die aktuelle Tastenbelegung anzuzeigen.
 3. Öffne **Optionen**, um die Steuerung oder die Geschwindigkeit anzupassen.
 

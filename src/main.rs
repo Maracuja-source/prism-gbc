@@ -2,6 +2,7 @@
 mod audio;
 mod controls;
 mod display;
+mod launcher;
 mod saves;
 mod scans;
 mod speed;
@@ -26,18 +27,13 @@ fn main() {
     }
 }
 
-fn choose() -> Option<PathBuf> {
-    tinyfiledialogs::open_file_dialog(
-        "Game Boy-Spiel öffnen",
-        "",
-        Some((&["*.gb", "*.gbc"], "Game Boy")),
-    )
-    .map(PathBuf::from)
+struct Session {
+    gb: GameBoy,
+    saves: Saves,
+    name: String,
 }
-
-fn run() -> Result<()> {
-    let mut next = env::args_os().nth(1).map(PathBuf::from).or_else(choose);
-    while let Some(path) = next {
+impl Session {
+    fn open(path: &Path) -> Result<Self> {
         if !matches!(
             path.extension()
                 .and_then(|e| e.to_str())
@@ -48,14 +44,23 @@ fn run() -> Result<()> {
         ) {
             return Err("Bitte eine .gb oder .gbc auswählen.".into());
         }
-        let (saves, mut gb) = Saves::open(&path)?;
-        let result = play(&mut gb, &saves, &path);
-        saves.finish(gb)?;
-        next = result?;
+        let (saves, gb) = Saves::open(path)?;
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        let name = name.split(" (").next().unwrap_or(&name).to_owned();
+        Ok(Self { gb, saves, name })
     }
-    Ok(())
+    fn finish(self) -> Result<()> {
+        self.saves.finish(self.gb)
+    }
 }
-
+fn run() -> Result<()> {
+    let mut session = None;
+    let result = play(&mut session);
+    if let Some(game) = session {
+        game.finish()?;
+    }
+    result
+}
 struct Timer(bool);
 impl Drop for Timer {
     fn drop(&mut self) {
@@ -67,7 +72,11 @@ impl Drop for Timer {
     }
 }
 
-fn play(gb: &mut GameBoy, saves: &Saves, path: &Path) -> Result<Option<PathBuf>> {
+fn play(session: &mut Option<Session>) -> Result<()> {
+    let home = [launcher::screen(false)?, launcher::screen(true)?];
+    let mut pixels = vec![0u32; 160 * 144];
+    let mut pending = env::args_os().nth(1).map(PathBuf::from);
+    let mut pressed = false;
     let mut win = Window::new(
         "Prism GBC",
         160,
@@ -82,11 +91,10 @@ fn play(gb: &mut GameBoy, saves: &Saves, path: &Path) -> Result<Option<PathBuf>>
     win.set_target_fps(0);
     // minifb registers its Win32 message handler on the first update.
     // Do this before adding menus or resizing so it receives WM_SIZE.
-    let mut pixels = vec![0u32; 160 * 144];
-    win.update_with_buffer(&pixels, 160, 144)?;
+    win.update_with_buffer(&home[0], launcher::W, launcher::H)?;
     let mut game = Menu::new("Spiel")?;
     for (i, label) in [
-        "ROM öffnen     O",
+        "Spiel öffnen     O",
         "Pause / Weiter     P",
         "Ton an / aus     M",
         "Beenden     Esc",
@@ -126,25 +134,37 @@ fn play(gb: &mut GameBoy, saves: &Saves, path: &Path) -> Result<Option<PathBuf>>
     let mut fps = String::new();
     let mut notice = ("", start);
     let mut title = String::new();
-    let name = path.file_stem().unwrap_or_default().to_string_lossy();
-    let name = name.split(" (").next().unwrap_or(&name);
+
     while win.is_open() {
         let active = win.is_active();
-        let action = win.is_menu_pressed().or_else(|| {
-            controls::SHORTCUTS
-                .into_iter()
-                .position(|k| active && win.is_key_pressed(k, KeyRepeat::No))
-        });
+        let hover = session.is_none() && launcher::hovered(&win);
+        let down = win.get_mouse_down(minifb::MouseButton::Left);
+        let clicked = hover && pressed && !down;
+        pressed = hover && down;
+        let action = win
+            .is_menu_pressed()
+            .or_else(|| {
+                (clicked
+                    || (session.is_none()
+                        && active
+                        && win.is_key_pressed(minifb::Key::Enter, KeyRepeat::No)))
+                .then_some(0)
+            })
+            .or_else(|| {
+                controls::SHORTCUTS
+                    .into_iter()
+                    .position(|k| active && win.is_key_pressed(k, KeyRepeat::No))
+            });
         match action {
             Some(0) => {
-                if let Some(file) = choose() {
-                    return Ok(Some(file));
-                }
+                pending = launcher::choose(win.get_window_handle());
+                deadline = Instant::now();
             }
-            Some(1) => paused = !paused,
+            Some(1) if session.is_some() => paused = !paused,
             Some(2) => muted = !muted,
             Some(3) => break,
-            Some(id @ (4 | 5)) => {
+            Some(id @ (4 | 5)) if session.is_some() => {
+                let Session { gb, saves, .. } = session.as_mut().unwrap();
                 let result = if id == 4 {
                     saves.save(gb)
                 } else {
@@ -190,6 +210,35 @@ fn play(gb: &mut GameBoy, saves: &Saves, path: &Path) -> Result<Option<PathBuf>>
             },
             None => (),
         }
+        if let Some(file) = pending.take() {
+            if let Some(previous) = session.take() {
+                previous.finish()?;
+            }
+            match Session::open(&file) {
+                Ok(game) => *session = Some(game),
+                Err(e) => message_box_ok(
+                    "Prism GBC",
+                    &format!("Spiel konnte nicht geöffnet werden. {e}"),
+                    Icon::Error,
+                ),
+            }
+            paused = false;
+            start = Instant::now();
+            deadline = start;
+            notice = ("", start);
+            frames = 0;
+            fps.clear();
+        }
+        let Some(Session { gb, name, .. }) = session.as_mut() else {
+            if title != "Prism GBC" {
+                title = "Prism GBC".into();
+                win.set_title(&title);
+            }
+            win.update_with_buffer(&home[hover as usize], launcher::W, launcher::H)?;
+            display::refresh_menu(&win, &mut last_size);
+            thread::sleep(Duration::from_millis(16));
+            continue;
+        };
         bindings.apply(&win, gb, active);
         if start.elapsed() >= Duration::from_secs(1) {
             fps = format!("{:.1} FPS", frames as f64 / start.elapsed().as_secs_f64());
@@ -254,5 +303,5 @@ fn play(gb: &mut GameBoy, saves: &Saves, path: &Path) -> Result<Option<PathBuf>>
             thread::sleep(wait);
         }
     }
-    Ok(None)
+    Ok(())
 }
