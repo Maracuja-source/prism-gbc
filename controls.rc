@@ -1,0 +1,28 @@
+#pragma code_page(65001)
+101 DIALOGEX 0, 0, 250, 276
+STYLE 0x80C808C0
+CAPTION "Prism GBC  -  Tastenbelegung"
+FONT 9, "Segoe UI"
+BEGIN
+    LTEXT "Belegung anklicken und die neue Taste drücken.", 20, 12, 10, 228, 22
+    LTEXT "Oben", -1, 16, 36, 72, 12
+    PUSHBUTTON "", 100, 92, 32, 144, 19
+    LTEXT "Unten", -1, 16, 59, 72, 12
+    PUSHBUTTON "", 101, 92, 55, 144, 19
+    LTEXT "Links", -1, 16, 82, 72, 12
+    PUSHBUTTON "", 102, 92, 78, 144, 19
+    LTEXT "Rechts", -1, 16, 105, 72, 12
+    PUSHBUTTON "", 103, 92, 101, 144, 19
+    LTEXT "A", -1, 16, 128, 72, 12
+    PUSHBUTTON "", 104, 92, 124, 144, 19
+    LTEXT "B", -1, 16, 151, 72, 12
+    PUSHBUTTON "", 105, 92, 147, 144, 19
+    LTEXT "Start", -1, 16, 174, 72, 12
+    PUSHBUTTON "", 106, 92, 170, 144, 19
+    LTEXT "Select", -1, 16, 197, 72, 12
+    PUSHBUTTON "", 107, 92, 193, 144, 19
+    LTEXT "Reserviert für Prism: O, P, M, Esc, F1, F5 und F9", -1, 12, 222, 230, 15
+    PUSHBUTTON "Standard", 10, 12, 245, 66, 20
+    DEFPUSHBUTTON "Speichern", 1, 98, 245, 66, 20
+    PUSHBUTTON "Abbrechen", 2, 170, 245, 66, 20
+END

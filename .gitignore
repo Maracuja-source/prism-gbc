@@ -1,0 +1,10 @@
+/target
+*.gb
+*.gbc
+*.sav
+*.sav.*
+*.prism
+*.prism.tmp
+/Prism.exe
+/Prism.keys
+/Prism.speed
